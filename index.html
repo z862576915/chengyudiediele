@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#6b4423">
+<title>成语接龙 · 堆叠字块</title>
+<script>
+/* 任何脚本错误都直接显示在页面上，避免手机白屏无从排查 */
+window.onerror=function(msg,src,line,col){
+  var d=document.getElementById('fatal');
+  if(d){ d.style.display='block'; document.getElementById('fatalmsg').textContent=msg+' @'+line+':'+col; }
+  return false;
+};
+</script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{
+  height:100vh;overflow:hidden;padding:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  color:#573716;touch-action:manipulation;-webkit-user-select:none;user-select:none;
+  background:
+    radial-gradient(circle at 18% 0%,rgba(255,214,150,.18),transparent 45%),
+    radial-gradient(circle at 85% 100%,rgba(30,12,2,.45),transparent 55%),
+    repeating-linear-gradient(92deg,rgba(255,255,255,.018) 0 3px,rgba(0,0,0,.02) 3px 7px,rgba(255,255,255,.012) 7px 13px),
+    linear-gradient(160deg,#6b4423,#3d2413 70%);
+}
+.kai{font-family:"STKaiti","KaiTi","Kaiti SC","Songti SC",serif}
+.app{
+  width:100%;max-width:460px;height:100%;max-height:880px;
+  display:flex;flex-direction:column;gap:8px;padding:10px;
+  border-radius:18px;border:2px solid #8a5a2b;
+  background:linear-gradient(180deg,#fbecd0,#f0d8ae);
+  box-shadow:0 12px 32px rgba(24,12,3,.45),inset 0 0 0 3px rgba(255,255,255,.35);
+  overflow:hidden;
+}
+.header{display:flex;flex-direction:column;gap:7px;flex:none}
+.row1{display:flex;align-items:center;gap:8px}
+.title{font-size:17px;font-weight:900;color:#5f3d18;letter-spacing:.5px;flex:1;white-space:nowrap}
+.title small{font-size:11px;font-weight:600;color:#96744c;margin-left:5px}
+.mini{
+  border:1px solid rgba(150,100,50,.45);background:rgba(255,255,255,.5);color:#5f3d18;
+  border-radius:9px;padding:6px 10px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap
+}
+.mini:active{transform:translateY(1px)}
+.modes{display:flex;align-items:center;gap:6px;background:rgba(90,55,24,.14);padding:5px;border-radius:11px}
+.modes .lbl{font-size:11px;color:#8a683c;padding:0 2px;white-space:nowrap}
+.mode-btn{
+  flex:1;border:0;border-radius:8px;padding:8px 4px;font-size:13px;font-weight:900;cursor:pointer;
+  background:rgba(255,255,255,.55);color:#6b4c26;white-space:nowrap
+}
+.mode-btn.active{background:linear-gradient(180deg,#ffd77a,#e2a844);color:#5b3510;box-shadow:0 3px 0 #996426,0 0 0 2px rgba(255,255,255,.35) inset}
+.board-area{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.board{
+  width:300px;height:300px;flex:none;padding:6px;
+  display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:repeat(9,minmax(0,1fr));gap:2px;
+  border-radius:14px;border:2px solid #9b632e;
+  background:
+    repeating-linear-gradient(45deg,rgba(255,255,255,.05) 0 8px,rgba(0,0,0,.02) 8px 16px),
+    linear-gradient(180deg,#f7e5c2,#efd3a1);
+  box-shadow:inset 0 0 0 3px #f9edd2,inset 0 0 20px rgba(150,95,35,.2);
+  font-size:20px;
+}
+.cell{
+  border-radius:6px;display:flex;align-items:center;justify-content:center;
+  font-size:1em;font-weight:800;line-height:1;
+  width:100%;height:100%;position:relative;
+  transition:background .2s,box-shadow .2s,border-color .2s,transform .18s
+}
+.cell.given{background:linear-gradient(180deg,#fffdf6,#f4e2bd);border:2px solid #b9854a;color:#573716;box-shadow:0 2px 0 #a8743b}
+.cell.blank{
+  background:linear-gradient(180deg,rgba(255,253,246,.8),rgba(255,245,222,.6));
+  border:2px solid rgba(167,116,55,.6);color:transparent;cursor:pointer;
+  box-shadow:inset 0 1px 3px rgba(120,75,30,.1),0 2px 0 rgba(150,100,50,.25)
+}
+.cell.blank.start{background:#d7efff;border-color:#67b6ec;box-shadow:0 0 0 2px rgba(103,182,236,.35)}
+.cell.blank.targetable{border-color:#67b6ec;background:#d7efff;box-shadow:0 0 0 2px rgba(103,182,236,.3);animation:breathe 1.4s ease-in-out infinite}
+.cell.filled{background:linear-gradient(180deg,#f3ffe6,#dcf0c9);border:2px solid #5d9c46;color:#386c27;box-shadow:0 2px 0 #4c8438;cursor:default}
+.cell.solved{border-color:#c9952f;background:linear-gradient(180deg,#fff6d8,#ffe7ad);color:#7a5312;box-shadow:0 2px 0 #b8862c,0 0 10px rgba(240,189,85,.6)}
+.cell.pop-ok{animation:popOk .6s ease-out}
+.cell.pop-bad{animation:popBad .55s ease-out;background:#ffe0d8;border-color:#d45b46;color:#a63a28}
+@keyframes breathe{0%,100%{box-shadow:0 0 0 2px rgba(103,182,236,.25)}50%{box-shadow:0 0 0 5px rgba(103,182,236,.12)}}
+@keyframes popOk{0%{transform:scale(.7)}55%{transform:scale(1.14)}100%{transform:scale(1)}}
+@keyframes popBad{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+.status{
+  flex:none;display:flex;align-items:center;justify-content:center;gap:5px;
+  min-height:26px;padding:4px 6px;border-radius:9px;
+  background:rgba(255,255,255,.5);border:1px solid rgba(160,110,55,.25);
+  font-size:11px;color:#8a683c;white-space:nowrap;overflow:hidden
+}
+.status span{flex:0 0 auto}
+.status b{color:#5f3d18;font-size:12px}
+.status.notice{font-weight:800;font-size:11.5px;color:#6a4318;background:#fff3cf;border-color:#d3a044}
+.status.notice.good{color:#3c6a25;background:#e6f5d6;border-color:#6c9e4c}
+.status.notice.bad{color:#9b3f2c;background:#ffe6dc;border-color:#c8654c}
+.tray{
+  flex:none;border-radius:13px;padding:8px 8px 9px;
+  background:linear-gradient(180deg,rgba(94,55,24,.96),rgba(65,36,15,.97));
+  border:2px solid #a9793d;box-shadow:inset 0 2px 0 rgba(255,220,160,.22)
+}
+.piles{display:flex;justify-content:center;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.pile{display:flex;flex-direction:column;align-items:center;flex:0 0 auto}
+.tile{
+  border-radius:9px;
+  background:linear-gradient(180deg,#fffdf5,#f5e2bd);border:2px solid #bb8040;
+  box-shadow:0 3px 0 #9a632c,0 6px 10px rgba(0,0,0,.3);
+  color:#573716;font-weight:900;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;z-index:3;
+  transition:transform .16s,box-shadow .16s,border-color .16s
+}
+.tile.selected{transform:translateY(-7px);border-color:#67b6ec;box-shadow:0 4px 0 #4a8ec1,0 0 0 4px rgba(103,182,236,.35),0 10px 14px rgba(0,0,0,.3)}
+.tile.hinted{border-color:#f0bd55;box-shadow:0 3px 0 #b8862c,0 0 0 4px rgba(240,189,85,.45)}
+.tile.revealed{animation:rise .4s cubic-bezier(.2,.9,.3,1.2) both}
+.tile.returning{animation:returnHome .55s cubic-bezier(.2,.9,.3,1.25) both}
+.tile.empty{opacity:.3;cursor:default}
+@keyframes rise{from{opacity:0;transform:translateY(20px) scale(.86)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes returnHome{0%{transform:translateY(3px) scale(.88);opacity:.55;border-color:#d45b46}55%{transform:translateY(-11px) scale(1.05);opacity:1}100%{transform:translateY(-7px) scale(1);opacity:1}}
+.pile-under{position:relative;height:22px;margin-top:-4px;cursor:default}
+.pile-under.clickable{cursor:pointer}
+.pile-under i{
+  position:absolute;left:50%;transform:translateX(-50%);height:7px;
+  border:2px solid #7c4d1c;border-top:0;border-radius:0 0 6px 6px;
+  background:repeating-linear-gradient(90deg,#c08a4c 0 7px,#a97439 7px 14px);
+  box-shadow:0 2px 3px rgba(0,0,0,.3)
+}
+.pile-count{
+  position:absolute;top:2px;right:-11px;z-index:4;min-width:18px;height:18px;border-radius:9px;
+  background:#f0bd55;color:#5b3510;font-size:10px;font-weight:900;display:flex;align-items:center;
+  justify-content:center;border:2px solid #7c4d1c;padding:0 3px
+}
+.tools{display:flex;gap:7px;margin-top:7px}
+.tool{
+  flex:1;border:1px solid rgba(255,225,175,.35);background:rgba(255,240,205,.14);color:#ffe8c4;
+  border-radius:9px;padding:7px 4px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap
+}
+.tool:active{background:rgba(255,240,205,.3)}
+.tool:disabled{opacity:.4;cursor:not-allowed}
+.mask{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(28,14,4,.7);z-index:70;display:none;align-items:center;justify-content:center;padding:18px}
+.mask.show{display:flex}
+.modal{
+  background:linear-gradient(180deg,#fdf0d6,#f0d6a8);border:3px solid #a9702f;border-radius:18px;
+  padding:20px 18px;max-width:330px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5);
+  animation:rise .35s both
+}
+.modal h2{margin:0 0 5px;font-size:23px;color:#7a4c14}
+.modal p{font-size:12px;color:#8a683c;line-height:1.6;margin:0 0 12px}
+.winstats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0}
+.winstats div{background:rgba(255,255,255,.65);border:1px solid rgba(160,110,55,.3);border-radius:9px;padding:8px 2px}
+.winstats b{display:block;font-size:18px;color:#6a4318}
+.winstats span{font-size:10px;color:#93734d}
+.winbtns{display:flex;gap:7px;justify-content:center;flex-wrap:wrap}
+.primary{border:0;border-radius:10px;padding:9px 15px;font-size:13px;font-weight:900;cursor:pointer;background:linear-gradient(180deg,#ffd77a,#e2a844);color:#5b3510;box-shadow:0 3px 0 #996426}
+.alt{border:1px solid #a9793d;border-radius:10px;padding:9px 11px;font-size:12px;font-weight:800;cursor:pointer;background:rgba(255,255,255,.6);color:#5f3d18}
+.confetti{position:fixed;top:-18px;width:8px;height:13px;z-index:80;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:.2}}
+#fatal{display:none;position:fixed;top:0;left:0;right:0;z-index:99;padding:9px;background:#ffe6dc;color:#9b3f2c;font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div id="fatal">页面脚本未能运行，请把这行信息发给开发者：<span id="fatalmsg"></span></div>
+<noscript><div style="position:fixed;top:0;left:0;right:0;padding:10px;background:#ffe6dc;color:#9b3f2c;text-align:center;font-size:13px;z-index:99">请在浏览器设置中开启 JavaScript 后再打开本页</div></noscript>
+
+<div class="app" id="app">
+  <div class="header" id="header">
+    <div class="row1">
+      <div class="title kai">成语接龙<small>第 45 关</small></div>
+      <button class="mini" id="btnSound">♪ 开</button>
+      <button class="mini" id="btnReset">重开</button>
+    </div>
+    <div class="modes">
+      <span class="lbl">叠放</span>
+      <button class="mode-btn" data-mode="2">2 摞</button>
+      <button class="mode-btn" data-mode="3">3 摞</button>
+      <button class="mode-btn" data-mode="4">4 摞</button>
+    </div>
+  </div>
+
+  <div class="board-area"><div class="board" id="board"><div style="grid-column:1 / 10;grid-row:1 / 10;display:flex;align-items:center;justify-content:center;color:#8a653c;font-size:14px">正在载入棋盘…</div></div></div>
+
+  <div class="status" id="status">空格 15/15　成语 0/11</div>
+
+  <div class="tray" id="tray">
+    <div class="piles" id="piles"></div>
+    <div class="tools">
+      <button class="tool" id="btnSkip">翻一张（换字）</button>
+      <button class="tool" id="btnHint">提示（3）</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+
+<!-- 关卡数据：11 条成语 / 9×9 网格 / 15 个空格；纯 ES5，无外部依赖 -->
+<script id="level-data">
+(function(){
+  var LEVEL = {
+    rows:9, cols:9, mode:3, hints:3,
+    idioms:[
+      {id:'A',text:'苍翠欲滴',mean:'形容草木青绿润泽',dir:'竖',cells:[[1,4],[2,4],[3,4],[4,4]]},
+      {id:'B',text:'坐享其成',mean:'自己不出力而享受成果',dir:'竖',cells:[[1,6],[2,6],[3,6],[4,6]]},
+      {id:'C',text:'滴水成冰',mean:'形容天气极冷',dir:'横',cells:[[4,4],[4,5],[4,6],[4,7]]},
+      {id:'D',text:'冰雪聪明',mean:'形容人聪颖机敏',dir:'竖',cells:[[4,7],[5,7],[6,7],[7,7]]},
+      {id:'E',text:'自知之明',mean:'能清楚认识自己',dir:'横',cells:[[7,4],[7,5],[7,6],[7,7]]},
+      {id:'F',text:'力不从心',mean:'心里想做，力量够不上',dir:'横',cells:[[9,4],[9,5],[9,6],[9,7]]},
+      {id:'G',text:'安贫乐道',mean:'安于清贫，以守道为乐',dir:'竖',cells:[[1,9],[2,9],[3,9],[4,9]]},
+      {id:'H',text:'车载斗量',mean:'形容数量极多',dir:'横',cells:[[8,1],[8,2],[8,3],[8,4]]},
+      {id:'I',text:'杯水车薪',mean:'比喻力量太小无济于事',dir:'竖',cells:[[6,1],[7,1],[8,1],[9,1]]},
+      {id:'J',text:'坐卧不安',mean:'形容心绪烦乱',dir:'横',cells:[[1,6],[1,7],[1,8],[1,9]]},
+      {id:'K',text:'不自量力',mean:'过高估计自己的力量',dir:'竖',cells:[[6,4],[7,4],[8,4],[9,4]]}
+    ],
+    blanks:[[1,4],[1,6],[1,9],[3,9],[4,5],[4,6],[5,7],[6,1],[7,6],[7,7],[8,1],[8,2],[8,4],[9,5],[9,7]]
+  };
+  function buildLevel(){
+    var cells={}, order=[], a,i,pos,key,ch,idiom,cell;
+    for(a=0;a<LEVEL.idioms.length;a++){
+      idiom=LEVEL.idioms[a];
+      for(i=0;i<idiom.cells.length;i++){
+        pos=idiom.cells[i]; key=pos[0]+','+pos[1]; ch=idiom.text.charAt(i);
+        if(!cells[key]){
+          cells[key]={r:pos[0],c:pos[1],ch:ch,blank:false,idioms:[],key:key};
+          order.push(key);
+        }
+        cell=cells[key];
+        if(cell.ch!==ch) throw new Error('成语交叉冲突 '+key);
+        cell.idioms.push(idiom.id);
+      }
+    }
+    var blankKeys=[], b, k;
+    for(b=0;b<LEVEL.blanks.length;b++){
+      k=LEVEL.blanks[b][0]+','+LEVEL.blanks[b][1];
+      if(!cells[k]) throw new Error('空格不属于任何成语 '+k);
+      cells[k].blank=true;
+      blankKeys.push(k);
+    }
+    var tiles=[], chars={}, c;
+    for(c=0;c<blankKeys.length;c++){
+      k=blankKeys[c];
+      if(chars[cells[k].ch]) throw new Error('备选字重复 '+cells[k].ch);
+      chars[cells[k].ch]=1;
+      tiles.push({id:'t_'+k.replace(',','_'),key:k,ch:cells[k].ch});
+    }
+    return {cells:cells,order:order,tiles:tiles};
+  }
+  function shuffle(arr){
+    var i,j,t;
+    for(i=arr.length-1;i>0;i--){ j=Math.floor(Math.random()*(i+1)); t=arr[i]; arr[i]=arr[j]; arr[j]=t; }
+    return arr;
+  }
+  function deal(chars,mode){
+    var stacks=[], i, mixed=shuffle(chars.slice());
+    for(i=0;i<mode;i++) stacks.push([]);
+    for(i=0;i<mixed.length;i++) stacks[i%mode].push(mixed[i]);
+    return stacks;
+  }
+  window.LEVEL=LEVEL; window.buildLevel=buildLevel; window.shuffleArr=shuffle; window.deal=deal;
+})();
+</script>
+
+<script>
+(function(){
+  var LV=window.buildLevel(), L=window.LEVEL;
+  var tileById={}, i;
+  for(i=0;i<LV.tiles.length;i++) tileById[LV.tiles[i].id]=LV.tiles[i];
+  var cellEls={}, S={}, $=function(id){ return document.getElementById(id); };
+  var actx=null, noticeTimer=null, clockTimer=null;
+
+  function two(n){ return (n<10?'0':'')+n; }
+  function pad(n){ n=Math.floor(n||0); return two(Math.floor(n/60))+':'+two(n%60); }
+
+  function dealTiles(mode){
+    var stacks=[], j, ids=[];
+    for(j=0;j<LV.tiles.length;j++) ids.push(LV.tiles[j].id);
+    window.shuffleArr(ids);
+    for(j=0;j<mode;j++) stacks.push([]);
+    for(j=0;j<ids.length;j++) stacks[j%mode].push(ids[j]);
+    return stacks;
+  }
+
+  function init(mode){
+    S={
+      mode:mode, stacks:dealTiles(mode), placed:{}, placedCount:0,
+      selected:null, selectedStack:-1, solved:{}, solvedCount:0,
+      flash:null, returning:null, focusCell:'1,4', hintCell:null, hintTile:null,
+      steps:0, wrong:0, skips:0, hints:L.hints, sound:(S.sound===undefined?true:S.sound),
+      start:new Date().getTime(), elapsed:0, finished:false, prevTops:[], notice:null,
+      tileSize:48, size:300
+    };
+    buildBoard();
+    clearInterval(clockTimer);
+    clockTimer=setInterval(function(){ if(!S.finished) renderStatus(); },1000);
+    render(true);
+    setNotice('点字块 → 点空格；填错会回到原位，可以再试','',2600);
+  }
+
+  function applyTileSizes(){
+    var w=S.tileSize+'px', fs=Math.round(S.tileSize*0.56)+'px', nodes, j;
+    nodes=$('piles').querySelectorAll('.tile');
+    for(j=0;j<nodes.length;j++){
+      nodes[j].style.width=w; nodes[j].style.height=w; nodes[j].style.fontSize=fs;
+    }
+    nodes=$('piles').querySelectorAll('.pile-under');
+    for(j=0;j<nodes.length;j++) nodes[j].style.width=w;
+  }
+
+  /* 按可用空间直接写内联尺寸，不依赖 CSS 自定义属性或新式 CSS 函数 */
+  function fit(){
+    var app=$('app'), board=$('board'), k, fixed, size, tileSize;
+    for(k=0;k<2;k++){
+      fixed=$('header').offsetHeight+$('status').offsetHeight+$('tray').offsetHeight+8*3+20;
+      size=Math.max(140,Math.min(app.clientHeight-fixed,app.clientWidth-20,430));
+      tileSize=Math.max(38,Math.min(size/7,60));
+      S.size=size; S.tileSize=tileSize;
+      board.style.width=size+'px';
+      board.style.height=size+'px';
+      board.style.fontSize=Math.round(size/15)+'px';
+      applyTileSizes();
+    }
+  }
+  window.addEventListener('resize',fit);
+  window.addEventListener('orientationchange',function(){ setTimeout(fit,120); });
+
+  function buildBoard(){
+    var board=$('board'), j, key, cell, d;
+    board.innerHTML=''; cellEls={};
+    for(j=0;j<LV.order.length;j++){
+      key=LV.order[j]; cell=LV.cells[key];
+      d=document.createElement('div');
+      d.className='cell';
+      d.setAttribute('data-key',key);
+      d.style.gridRow=cell.r; d.style.gridColumn=cell.c;
+      d.onclick=(function(k){ return function(){ onCell(k); }; })(key);
+      board.appendChild(d); cellEls[key]=d;
+    }
+  }
+
+  function visibleIds(){
+    var out=[], j;
+    for(j=0;j<S.stacks.length;j++){ if(S.stacks[j][0]) out.push(S.stacks[j][0]); }
+    return out;
+  }
+  function solvedIdiom(idiom){
+    var j,k;
+    for(j=0;j<idiom.cells.length;j++){
+      k=idiom.cells[j][0]+','+idiom.cells[j][1];
+      if(LV.cells[k].blank && !S.placed[k]) return false;
+    }
+    return true;
+  }
+  function now(){ return new Date().getTime(); }
+
+  function render(first){
+    renderPiles(first);
+    fit();
+    paintBoard(); renderStatus();
+    $('btnHint').textContent='提示（'+S.hints+'）';
+    $('btnHint').disabled=S.hints<=0||S.finished;
+    $('btnSound').textContent=S.sound?'♪ 开':'♪ 关';
+    var btns=document.querySelectorAll('.mode-btn');
+    Array.prototype.forEach.call(btns,function(b){
+      b.className=(parseInt(b.getAttribute('data-mode'),10)===S.mode)?'mode-btn active':'mode-btn';
+    });
+  }
+
+  function renderPiles(first){
+    var html='', j, stack, topId, layers, newly, cls, n, layerHtml, width;
+    for(j=0;j<S.stacks.length;j++){
+      stack=S.stacks[j]; topId=stack[0]; layers=Math.max(0,stack.length-1);
+      newly=topId && S.prevTops[j] && S.prevTops[j]!==topId;
+      cls='tile kai'+(S.selected===topId?' selected':'')+(S.hintTile===topId?' hinted':'')+
+        (!first&&newly?' revealed':'')+(S.returning&&S.returning.id===topId?' returning':'');
+      layerHtml='';
+      n=Math.min(layers,3);
+      for(var q=0;q<n;q++){
+        width=Math.max(12,S.tileSize-q*4);
+        layerHtml+='<i style="top:'+(q*6)+'px;width:'+width+'px"></i>';
+      }
+      html+='<div class="pile">'+
+        (topId?'<div class="'+cls+'" data-id="'+topId+'" data-stack="'+j+'" style="width:'+S.tileSize+'px;height:'+S.tileSize+'px;font-size:'+Math.round(S.tileSize*0.56)+'px">'+tileById[topId].ch+'</div>'
+              :'<div class="tile kai empty" style="width:'+S.tileSize+'px;height:'+S.tileSize+'px;font-size:'+Math.round(S.tileSize*0.56)+'px">—</div>')+
+        '<div class="pile-under'+(layers>1?' clickable':'')+'" data-stack="'+j+'" style="width:'+S.tileSize+'px" title="'+(layers>1?'点此翻这一摞':'这一摞已见底')+'">'+
+          layerHtml+(layers?'<span class="pile-count">'+layers+'</span>':'')+
+        '</div>'+
+      '</div>';
+    }
+    $('piles').innerHTML=html;
+    Array.prototype.forEach.call($('piles').querySelectorAll('.tile[data-id]'),function(el){
+      el.onclick=function(){ onTile(el.getAttribute('data-id'),parseInt(el.getAttribute('data-stack'),10)); };
+    });
+    Array.prototype.forEach.call($('piles').querySelectorAll('.pile-under[data-stack]'),function(el){
+      el.onclick=function(){ skip(parseInt(el.getAttribute('data-stack'),10)); };
+    });
+    S.prevTops=[];
+    for(j=0;j<S.stacks.length;j++) S.prevTops.push(S.stacks[j][0]||null);
+  }
+
+  function paintBoard(){
+    var j,k,key,cell,d,done,q;
+    for(j=0;j<LV.order.length;j++){
+      key=LV.order[j]; cell=LV.cells[key]; d=cellEls[key];
+      if(!d) continue;
+      done=false;
+      for(q=0;q<cell.idioms.length;q++){ if(S.solved[cell.idioms[q]]) done=true; }
+      if(!cell.blank){ d.className='cell given kai'+(done?' solved':''); d.textContent=cell.ch; }
+      else if(S.placed[key]){ d.className='cell filled kai'+(done?' solved':''); d.textContent=tileById[S.placed[key]].ch; }
+      else {
+        d.className='cell blank'+(S.selected?' targetable':'')+(S.hintCell===key?' targetable':'')+(S.focusCell===key?' start':'');
+        d.textContent='';
+      }
+    }
+    if(S.flash){
+      var f=cellEls[S.flash.key];
+      if(f){
+        f.className=f.className+' '+(S.flash.type==='ok'?'pop-ok':'pop-bad');
+        if(S.flash.type==='bad'){ f.textContent=S.flash.ch; f.className=f.className+' kai'; }
+      }
+    }
+  }
+
+  function renderStatus(){
+    var el=$('status');
+    if(S.notice && now()<S.notice.until){
+      el.className='status notice '+(S.notice.type||'');
+      el.textContent=S.notice.text;
+      return;
+    }
+    S.notice=null;
+    var left=LV.tiles.length-S.placedCount;
+    var sec=Math.floor((S.finished?S.elapsed:(now()-S.start)/1000));
+    el.className='status';
+    el.innerHTML='<span>空格 <b>'+left+'</b>/15</span><span>成语 <b>'+S.solvedCount+'</b>/11</span>'+
+      '<span>步数 <b>'+S.steps+'</b></span><span>错 <b>'+S.wrong+'</b></span>'+
+      '<span>翻牌 <b>'+S.skips+'</b></span><span>'+pad(sec)+'</span>';
+  }
+  function setNotice(text,type,ms){
+    ms=ms||1800;
+    S.notice={text:text,type:type||'',until:now()+ms};
+    renderStatus();
+    clearTimeout(noticeTimer);
+    noticeTimer=setTimeout(function(){ S.notice=null; renderStatus(); },ms);
+  }
+
+  function onTile(id,stackIdx){
+    if(S.finished) return;
+    var same=(S.selected===id && S.selectedStack===stackIdx);
+    S.selected=same?null:id;
+    S.selectedStack=same?-1:stackIdx;
+    S.hintTile=null; S.returning=null;
+    sfx('tap'); render(false);
+    if(S.selected) setNotice('已选中「'+tileById[id].ch+'」→ 点棋盘空格放入','',1600);
+  }
+
+  function onCell(key){
+    if(S.finished) return;
+    var cell=LV.cells[key];
+    if(!cell||!cell.blank) return;
+    if(S.placed[key]){ setNotice('这个空格已经填对了','bad',1400); return; }
+    if(!S.selected){ setNotice('先点下方某摞顶部的字块','bad',1600); return; }
+    var si=S.selectedStack, stack=S.stacks[si], id=stack?stack[0]:null;
+    if(!id||id!==S.selected){ setNotice('该字块已不在这一摞顶部，请重新选','bad',1700); S.selected=null; S.selectedStack=-1; render(false); return; }
+    var tile=tileById[id], correct=(tile.ch===cell.ch), solvedNow=[];
+    S.steps++; S.returning=null; S.hintCell=null; S.hintTile=null;
+    if(correct){
+      stack.shift();
+      S.placed[key]=id; S.placedCount++;
+      S.selected=null; S.selectedStack=-1; S.focusCell=null;
+      solvedNow=checkSolved();
+      S.flash={key:key,type:'ok',ch:''};
+      sfx(solvedNow.length?'solved':'right');
+      if(solvedNow.length){
+        var names=[], z;
+        for(z=0;z<solvedNow.length;z++) names.push(solvedNow[z].text);
+        setNotice('成语完成 · '+names.join(' / ')+'：'+solvedNow[0].mean,'good',2600);
+      }else{
+        setNotice('「'+tile.ch+'」填对了！第 '+(si+1)+' 摞下一张浮出','good',1500);
+      }
+    }else{
+      S.wrong++;
+      S.flash={key:key,type:'bad',ch:tile.ch};
+      S.returning={id:id,stack:si};
+      sfx('wrong');
+      setNotice('「'+tile.ch+'」不属于这里 → 字块回到原位，可继续试其他空格','bad',2300);
+    }
+    render(false);
+    setTimeout(function(){ S.flash=null; S.returning=null; paintBoard(); renderPiles(false); },620);
+    if(S.placedCount===LV.tiles.length) win();
+  }
+
+  function checkSolved(){
+    var out=[], j;
+    for(j=0;j<L.idioms.length;j++){
+      if(!S.solved[L.idioms[j].id] && solvedIdiom(L.idioms[j])){
+        S.solved[L.idioms[j].id]=1; S.solvedCount++; out.push(L.idioms[j]);
+      }
+    }
+    return out;
+  }
+
+  function skip(forcedStack){
+    if(S.finished) return;
+    var si=forcedStack, j;
+    if(si===undefined){
+      si=S.selectedStack>=0?S.selectedStack:-1;
+      if(si<0||S.stacks[si].length<2){
+        for(j=0;j<S.stacks.length;j++){ if(S.stacks[j].length>1){ si=j; break; } }
+      }
+    }
+    var stack=S.stacks[si];
+    if(!stack||stack.length<2){ setNotice('这些摞都已见底，剩余字块都在顶部了','bad',1600); return; }
+    var id=stack.shift(); stack.push(id);
+    S.skips++; S.steps++; S.selected=null; S.selectedStack=-1; S.hintTile=null; S.hintCell=null; S.returning=null;
+    sfx('skip');
+    setNotice('第 '+(si+1)+' 摞：「'+tileById[id].ch+'」沉到底，下一张浮出','',1500);
+    render(false);
+  }
+
+  function hint(){
+    if(S.hints<=0||S.finished) return;
+    var target=null, a,b,k;
+    for(a=0;a<L.idioms.length;a++){
+      for(b=0;b<L.idioms[a].cells.length;b++){
+        k=L.idioms[a].cells[b][0]+','+L.idioms[a].cells[b][1];
+        if(LV.cells[k].blank&&!S.placed[k]){ target={key:k,idiom:L.idioms[a],pos:b+1}; break; }
+      }
+      if(target) break;
+    }
+    if(!target) return;
+    S.hints--;
+    var ch=LV.cells[target.key].ch;
+    S.hintCell=target.key;
+    var ids=visibleIds(), hit=null;
+    for(a=0;a<ids.length;a++){ if(tileById[ids[a]].ch===ch){ hit=ids[a]; break; } }
+    S.hintTile=hit;
+    sfx('tap');
+    setNotice('「'+target.idiom.text+'」第 '+target.pos+' 字是「'+ch+'」'+(hit?'，就在某摞顶部':'，还压在下面，可翻牌等它浮出'),'',3000);
+    render(false);
+    setTimeout(function(){ S.hintCell=null; S.hintTile=null; paintBoard(); render(false); },2800);
+  }
+
+  function sfx(type){
+    if(!S.sound) return;
+    try{
+      actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+      var seq={tap:[520],right:[660,880],wrong:[240,180],solved:[523,659,784],skip:[330],win:[523,659,784,1047]}[type]||[520];
+      for(var i=0;i<seq.length;i++){
+        var o=actx.createOscillator(), g=actx.createGain(), f=seq[i];
+        o.type='sine'; o.frequency.value=f;
+        var t0=actx.currentTime+i*0.09;
+        g.gain.setValueAtTime(0.0001,t0);
+        g.gain.exponentialRampToValueAtTime(0.1,t0+0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001,t0+0.18);
+        o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0+0.19);
+      }
+    }catch(e){}
+  }
+
+  function win(){
+    S.finished=true; S.elapsed=(now()-S.start)/1000;
+    clearInterval(clockTimer);
+    sfx('win'); confetti();
+    var others='', j;
+    for(j=2;j<=4;j++){ if(j!==S.mode) others+='<button class="alt" data-go="'+j+'">试试 '+j+' 摞</button>'; }
+    $('modal').innerHTML=
+      '<h2 class="kai">通关！</h2>'+
+      '<p>15 个空格全部填对，11 条成语点亮<br>本次使用 <b>'+S.mode+' 摞</b> 平均叠放</p>'+
+      '<div class="winstats"><div><b>'+S.steps+'</b><span>步数</span></div><div><b>'+S.wrong+'</b><span>填错</span></div><div><b>'+S.skips+'</b><span>翻牌</span></div>'+
+      '<div><b>'+pad(S.elapsed)+'</b><span>用时</span></div><div><b>'+Math.round(15/S.steps*100)+'%</b><span>有效填字率</span></div><div><b>'+S.mode+'</b><span>摞数</span></div></div>'+
+      '<div class="winbtns"><button class="primary" id="mAgain">再玩一次</button>'+others+'</div>';
+    $('mask').className='mask show';
+    $('mAgain').onclick=function(){ $('mask').className='mask'; init(S.mode); };
+    Array.prototype.forEach.call($('modal').querySelectorAll('[data-go]'),function(b){
+      b.onclick=function(){ $('mask').className='mask'; switchMode(parseInt(b.getAttribute('data-go'),10)); };
+    });
+  }
+
+  function confetti(){
+    var colors=['#f0bd55','#e2754c','#8dc070','#67b6ec','#fff0c2','#d98ac2'], j;
+    for(j=0;j<60;j++){
+      var d=document.createElement('div');
+      d.className='confetti';
+      d.style.left=Math.random()*100+'vw';
+      d.style.background=colors[j%colors.length];
+      d.style.animationDuration=(1.6+Math.random()*1.5)+'s';
+      d.style.animationDelay=(Math.random()*.5)+'s';
+      document.body.appendChild(d);
+      setTimeout(function(el){ return function(){ if(el.parentNode) el.parentNode.removeChild(el); }; }(d),3400);
+    }
+  }
+
+  function switchMode(n){
+    if(n===S.mode&&!S.finished){ setNotice('当前已是 '+n+' 摞模式','',1400); return; }
+    init(n);
+    setNotice('已切换为 '+n+' 摞平均叠放，本关重新开始','',1800);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'),function(b){
+    b.onclick=function(){ switchMode(parseInt(b.getAttribute('data-mode'),10)); };
+  });
+  $('btnReset').onclick=function(){ init(S.mode); setNotice('本关已重新开始','',1400); };
+  $('btnSound').onclick=function(){ S.sound=!S.sound; $('btnSound').textContent=S.sound?'♪ 开':'♪ 关'; if(S.sound) sfx('tap'); };
+  $('btnSkip').onclick=function(){ skip(); };
+  $('btnHint').onclick=hint;
+  $('mask').onclick=function(e){ if(e.target===$('mask')) $('mask').className='mask'; };
+
+  init(L.mode);
+})();
+</script>
+</body>
+</html>
